@@ -77,8 +77,10 @@ class Renderer:
         alive_count = sum(1 for e in world.evaders if e.alive)
         time_text = self.font.render(f"Time: {world.time:.1f}s", True, (200, 200, 200))
         alive_text = self.font.render(f"Evaders: {alive_count}/{len(world.evaders)}", True, (200, 200, 200))
+        controls_text = self.font.render("WASD: move | R: reset | Space: pause", True, (150, 150, 150))
         self.screen.blit(time_text, (10, 10))
         self.screen.blit(alive_text, (10, 30))
+        self.screen.blit(controls_text, (10, world.height - 25))
 
         pygame.display.flip()
 
@@ -113,9 +115,24 @@ def run_simulation():
                     # Reset simulation
                     world = create_world(CONFIG)
 
+        # Get player input from WASD keys
+        keys = pygame.key.get_pressed()
+        dx = 0.0
+        dy = 0.0
+        if keys[pygame.K_w]:
+            dy -= 1.0
+        if keys[pygame.K_s]:
+            dy += 1.0
+        if keys[pygame.K_a]:
+            dx -= 1.0
+        if keys[pygame.K_d]:
+            dx += 1.0
+
+        player_input = (dx, dy) if (dx != 0 or dy != 0) else None
+
         # Update simulation
         if not paused and not all_evaders_caught(world):
-            world = step(world)
+            world = step(world, player_input)
 
         # Render
         renderer.draw(world)

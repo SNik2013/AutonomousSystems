@@ -28,6 +28,27 @@ class Agent:
         self.x = max(self.radius, min(world_width - self.radius, self.x))
         self.y = max(self.radius, min(world_height - self.radius, self.y))
 
+    def move_direction(self, dx: float, dy: float, dt: float, world_width: int, world_height: int) -> None:
+        """Move in a direction (dx, dy), normalized. Updates heading to face movement direction."""
+        if dx == 0 and dy == 0:
+            return
+
+        # Normalize direction
+        length = math.sqrt(dx * dx + dy * dy)
+        dx /= length
+        dy /= length
+
+        # Update heading to face movement direction
+        self.heading = math.atan2(dy, dx)
+
+        # Move at max speed
+        self.x += dx * self.max_speed * dt
+        self.y += dy * self.max_speed * dt
+
+        # Clamp to world boundaries
+        self.x = max(self.radius, min(world_width - self.radius, self.x))
+        self.y = max(self.radius, min(world_height - self.radius, self.y))
+
     def turn_toward(self, target_x: float, target_y: float, dt: float) -> None:
         """Turn toward a target point, respecting max turn rate."""
         desired_heading = math.atan2(target_y - self.y, target_x - self.x)
@@ -134,8 +155,13 @@ def create_world(config: SimConfig = CONFIG) -> World:
     return world
 
 
-def step(world: World) -> World:
-    """Advance the simulation by one time step."""
+def step(world: World, player_input: tuple[float, float] | None = None) -> World:
+    """Advance the simulation by one time step.
+
+    Args:
+        world: Current world state
+        player_input: Optional (dx, dy) tuple for player-controlled evader (first evader)
+    """
     dt = world.config.dt
 
     # Update hunters: chase nearest alive evader
@@ -149,18 +175,22 @@ def step(world: World) -> World:
         hunter.speed = world.config.hunter.max_speed
         hunter.move(dt, world.width, world.height)
 
-    # Update evaders: flee from nearest hunter
-    for evader in world.evaders:
+    # Update evaders
+    for i, evader in enumerate(world.evaders):
         if not evader.alive:
             continue
 
-        if world.hunters:
-            # Find nearest hunter
-            nearest_hunter = min(world.hunters, key=lambda h: evader.distance_to(h))
-            evader.turn_away(nearest_hunter.x, nearest_hunter.y, dt)
-
-        evader.speed = world.config.evader.max_speed
-        evader.move(dt, world.width, world.height)
+        # First evader is player-controlled if input provided
+        if i == 0 and player_input is not None:
+            dx, dy = player_input
+            evader.move_direction(dx, dy, dt, world.width, world.height)
+        else:
+            # AI: flee from nearest hunter
+            if world.hunters:
+                nearest_hunter = min(world.hunters, key=lambda h: evader.distance_to(h))
+                evader.turn_away(nearest_hunter.x, nearest_hunter.y, dt)
+            evader.speed = world.config.evader.max_speed
+            evader.move(dt, world.width, world.height)
 
         # Check for capture
         for hunter in world.hunters:
