@@ -4,29 +4,58 @@ import math
 import pygame
 
 from config import CONFIG
-from sim import World, create_world, step, all_evaders_caught
+from sim import Simulation
 
 
 class Renderer:
     """Renders the simulation state using pygame."""
 
-    def __init__(self, world: World):
+    def __init__(self, sim: Simulation):
         pygame.init()
-        self.screen = pygame.display.set_mode((world.width, world.height))
+        self.sim = sim
+        self.screen = pygame.display.set_mode((sim.config.world.width, sim.config.world.height))
         pygame.display.set_caption("Hunter-Evader Simulation")
         self.clock = pygame.time.Clock()
         self.font = pygame.font.Font(None, 24)
-        self.config = world.config
 
-    def draw(self, world: World) -> None:
-        """Draw the current world state."""
+    def draw(self, show_sensors: bool = False) -> None:
+        """Draw the current simulation state.
+
+        Args:
+            show_sensors: Whether to draw sensor visualization lines
+        """
+        world = self.sim.world
+        if world is None:
+            return
+
+        config = self.sim.config
+
         # Clear screen
         self.screen.fill((30, 30, 40))  # dark background
+
+        # Draw sensor lines if enabled
+        if show_sensors:
+            evader = self.sim.get_player_evader()
+            if evader and evader.alive:
+                sensor_lines = self.sim.env.get_sensor_lines(evader, world.hunters)
+                for x1, y1, x2, y2, intensity in sensor_lines:
+                    # Color based on intensity (green = no threat, red = close threat)
+                    if intensity > 0:
+                        color = (int(255 * intensity), int(100 * (1 - intensity)), 0)
+                    else:
+                        color = (40, 60, 40)  # dim green for no detection
+                    pygame.draw.line(
+                        self.screen,
+                        color,
+                        (int(x1), int(y1)),
+                        (int(x2), int(y2)),
+                        1,
+                    )
 
         # Draw evaders
         for evader in world.evaders:
             if evader.alive:
-                color = self.config.evader.color
+                color = config.evader.color
             else:
                 color = (80, 80, 80)  # gray for dead
 
@@ -52,7 +81,7 @@ class Renderer:
 
         # Draw hunters
         for hunter in world.hunters:
-            color = self.config.hunter.color
+            color = config.hunter.color
 
             # Draw body
             pygame.draw.circle(
@@ -77,10 +106,10 @@ class Renderer:
         alive_count = sum(1 for e in world.evaders if e.alive)
         time_text = self.font.render(f"Time: {world.time:.1f}s", True, (200, 200, 200))
         alive_text = self.font.render(f"Evaders: {alive_count}/{len(world.evaders)}", True, (200, 200, 200))
-        controls_text = self.font.render("WASD: move | R: reset | Space: pause", True, (150, 150, 150))
+        controls_text = self.font.render("WASD: move | R: reset | Space: pause | V: sensors", True, (150, 150, 150))
         self.screen.blit(time_text, (10, 10))
         self.screen.blit(alive_text, (10, 30))
-        self.screen.blit(controls_text, (10, world.height - 25))
+        self.screen.blit(controls_text, (10, config.world.height - 25))
 
         pygame.display.flip()
 
@@ -95,11 +124,14 @@ class Renderer:
 
 def run_simulation():
     """Main loop to run and visualize the simulation."""
-    world = create_world(CONFIG)
-    renderer = Renderer(world)
+    sim = Simulation(CONFIG)
+    sim.reset()
+
+    renderer = Renderer(sim)
 
     running = True
     paused = False
+    show_sensors = False
 
     while running:
         # Handle events
@@ -112,8 +144,9 @@ def run_simulation():
                 elif event.key == pygame.K_SPACE:
                     paused = not paused
                 elif event.key == pygame.K_r:
-                    # Reset simulation
-                    world = create_world(CONFIG)
+                    sim.reset()
+                elif event.key == pygame.K_v:
+                    show_sensors = not show_sensors
 
         # Get player input from WASD keys
         keys = pygame.key.get_pressed()
@@ -131,11 +164,11 @@ def run_simulation():
         player_input = (dx, dy) if (dx != 0 or dy != 0) else None
 
         # Update simulation
-        if not paused and not all_evaders_caught(world):
-            world = step(world, player_input)
+        if not paused and not sim.all_evaders_caught():
+            sim.step(player_input)
 
         # Render
-        renderer.draw(world)
+        renderer.draw(show_sensors)
         renderer.tick(60)
 
     renderer.close()
