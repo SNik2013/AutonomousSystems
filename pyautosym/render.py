@@ -35,9 +35,9 @@ class Renderer:
 
         # Draw sensor lines if enabled
         if show_sensors:
-            evader = self.sim.get_player_evader()
-            if evader and evader.alive:
-                sensor_lines = self.sim.env.get_sensor_lines(evader, world.hunters)
+            player = self.sim.player
+            if player and player.alive:
+                sensor_lines = self.sim.env.get_sensor_lines(player, world.hunters)
                 for x1, y1, x2, y2, intensity in sensor_lines:
                     # Color based on intensity (green = no threat, red = close threat)
                     if intensity > 0:
@@ -161,11 +161,13 @@ def run_simulation():
         if keys[pygame.K_d]:
             dx += 1.0
 
-        player_input = (dx, dy) if (dx != 0 or dy != 0) else None
+        # Set input on player agent
+        if sim.player:
+            sim.player.set_input(dx, dy)
 
         # Update simulation
         if not paused and not sim.all_evaders_caught():
-            sim.step(player_input)
+            sim.step()
 
         # Render
         renderer.draw(show_sensors)

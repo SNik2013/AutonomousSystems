@@ -5,7 +5,7 @@ import math
 import random
 from typing import List
 
-from agent import Evader, Hunter
+from agent import AgentControlled, Evader, Hunter
 from config import CONFIG, SimConfig
 from env import Environment
 
@@ -34,14 +34,27 @@ class Simulation:
         self.config = config
         self.world: World | None = None
         self.env = Environment()
+        self.player: AgentControlled | None = None
 
     def reset(self) -> World:
         """Create a new world with randomly placed agents."""
         self.world = World(config=self.config)
         self.env.reset()
 
-        # Create evaders
-        for _ in range(self.config.num_evaders):
+        # Create player-controlled evader first
+        self.player = AgentControlled(
+            x=random.uniform(100, self.config.world.width - 100),
+            y=random.uniform(100, self.config.world.height - 100),
+            heading=random.uniform(-math.pi, math.pi),
+            speed=self.config.evader.max_speed,
+            radius=self.config.evader.radius,
+            max_speed=self.config.evader.max_speed,
+            max_turn_rate=self.config.evader.max_turn_rate,
+        )
+        self.world.evaders.append(self.player)
+
+        # Create additional AI evaders
+        for _ in range(self.config.num_evaders - 1):
             evader = Evader(
                 x=random.uniform(100, self.config.world.width - 100),
                 y=random.uniform(100, self.config.world.height - 100),
@@ -74,11 +87,8 @@ class Simulation:
 
         return self.world
 
-    def step(self, player_input: tuple[float, float] | None = None) -> World:
+    def step(self) -> World:
         """Advance the simulation by one time step.
-
-        Args:
-            player_input: Optional (dx, dy) tuple for player-controlled evader (first evader)
 
         Returns:
             Updated world state
@@ -99,15 +109,32 @@ class Simulation:
             hunter.speed = self.config.hunter.max_speed
             hunter.move(dt, self.world.width, self.world.height)
 
+        # Resolve hunter-hunter collisions (push apart)
+        for i, h1 in enumerate(self.world.hunters):
+            for h2 in self.world.hunters[i + 1:]:
+                if h1.collides_with(h2):
+                    # Calculate overlap and push direction
+                    dist = h1.distance_to(h2)
+                    if dist == 0:
+                        dist = 0.1  # avoid division by zero
+                    overlap = (h1.radius + h2.radius) - dist
+                    # Direction from h2 to h1
+                    dx = (h1.x - h2.x) / dist
+                    dy = (h1.y - h2.y) / dist
+                    # Push each hunter half the overlap distance
+                    h1.x += dx * overlap * 0.5
+                    h1.y += dy * overlap * 0.5
+                    h2.x -= dx * overlap * 0.5
+                    h2.y -= dy * overlap * 0.5
+
         # Update evaders
-        for i, evader in enumerate(self.world.evaders):
+        for evader in self.world.evaders:
             if not evader.alive:
                 continue
 
-            # First evader is player-controlled if input provided
-            if i == 0 and player_input is not None:
-                dx, dy = player_input
-                evader.move_direction(dx, dy, dt, self.world.width, self.world.height)
+            # AgentControlled handles its own input
+            if isinstance(evader, AgentControlled):
+                evader.update(dt, self.world.width, self.world.height)
             else:
                 # AI: flee from nearest hunter
                 if self.world.hunters:
@@ -131,9 +158,3 @@ class Simulation:
         if self.world is None:
             return False
         return all(not e.alive for e in self.world.evaders)
-
-    def get_player_evader(self) -> Evader | None:
-        """Get the player-controlled evader (first one)."""
-        if self.world and self.world.evaders:
-            return self.world.evaders[0]
-        return None

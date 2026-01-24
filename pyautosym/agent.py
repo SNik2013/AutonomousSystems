@@ -90,6 +90,28 @@ class Evader(Agent):
 
 
 @dataclass
+class AgentControlled(Evader):
+    """Player-controlled evader agent."""
+    input_dx: float = 0.0
+    input_dy: float = 0.0
+
+    def set_input(self, dx: float, dy: float) -> None:
+        """Set the current movement input."""
+        self.input_dx = dx
+        self.input_dy = dy
+
+    def clear_input(self) -> None:
+        """Clear the current movement input."""
+        self.input_dx = 0.0
+        self.input_dy = 0.0
+
+    def update(self, dt: float, world_width: int, world_height: int) -> None:
+        """Update position based on current input."""
+        if self.input_dx != 0 or self.input_dy != 0:
+            self.move_direction(self.input_dx, self.input_dy, dt, world_width, world_height)
+
+
+@dataclass
 class Hunter(Agent):
     """Hunter agent that chases evaders."""
     pass
