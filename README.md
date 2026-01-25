@@ -9,6 +9,7 @@ conda create -n <<environment name>> python=3.13
 conda activate <<environment name>>  
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130  
 pip install -r requirements.txt  
+pip install stable-baselines3[extra] << should probably be added to requirements.txt
   
 This is how we start the training process and select algorithm.   
 python .\train.py train --algorithm PPO --timesteps 1000000   
