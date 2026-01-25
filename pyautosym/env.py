@@ -3,7 +3,7 @@
 import math
 import numpy as np
 
-from agent import Agent
+from agent import Agent, Block
 
 
 class Environment:
@@ -21,12 +21,13 @@ class Environment:
         """Step environment (placeholder for future reward tracking, etc.)."""
         pass
 
-    def get_observations(self, agent: Agent, targets: list[Agent]) -> np.ndarray:
+    def get_observations(self, agent: Agent, targets: list[Agent], blocks: list[Block] | None = None) -> np.ndarray:
         """Calculate sensor readings for an agent.
 
         Args:
             agent: The agent to get observations for
             targets: List of agents to detect (e.g., hunters)
+            blocks: Optional list of blocks that block line of sight
 
         Returns:
             Array of distances to nearest target in each angular sector (0-1 normalized)
@@ -43,6 +44,16 @@ class Environment:
 
             if distance > self.sensor_range:
                 continue
+
+            # Check if line of sight is blocked
+            if blocks:
+                blocked = False
+                for block in blocks:
+                    if block.blocks_line_of_sight(agent.x, agent.y, target.x, target.y):
+                        blocked = True
+                        break
+                if blocked:
+                    continue
 
             # Angle to target (relative to agent heading)
             angle = math.atan2(dy, dx) - agent.heading
@@ -63,19 +74,20 @@ class Environment:
 
         return obs
 
-    def get_sensor_lines(self, agent: Agent, targets: list[Agent]) -> list[tuple[float, float, float, float, float]]:
+    def get_sensor_lines(self, agent: Agent, targets: list[Agent], blocks: list[Block] | None = None) -> list[tuple[float, float, float, float, float]]:
         """Get sensor visualization data for an agent.
 
         Args:
             agent: The agent to visualize sensors for
             targets: List of agents to detect
+            blocks: Optional list of blocks that block line of sight
 
         Returns:
             List of (start_x, start_y, end_x, end_y, intensity) for each sector
         """
         lines = []
         sector_angle = 2 * math.pi / self.num_sectors
-        obs = self.get_observations(agent, targets)
+        obs = self.get_observations(agent, targets, blocks)
 
         for i in range(self.num_sectors):
             # Sector center angle (relative to world)

@@ -3,6 +3,7 @@
 import math
 import pygame
 
+from agent import HunterMode
 from config import CONFIG
 from sim import Simulation
 
@@ -33,11 +34,22 @@ class Renderer:
         # Clear screen
         self.screen.fill((30, 30, 40))  # dark background
 
+        # Draw blocks
+        for block in world.blocks:
+            rect = pygame.Rect(
+                int(block.left),
+                int(block.top),
+                int(block.width),
+                int(block.height)
+            )
+            pygame.draw.rect(self.screen, (80, 80, 100), rect)
+            pygame.draw.rect(self.screen, (100, 100, 120), rect, 2)  # border
+
         # Draw sensor lines if enabled
         if show_sensors:
             player = self.sim.player
             if player and player.alive:
-                sensor_lines = self.sim.env.get_sensor_lines(player, world.hunters)
+                sensor_lines = self.sim.env.get_sensor_lines(player, world.hunters, world.blocks)
                 for x1, y1, x2, y2, intensity in sensor_lines:
                     # Color based on intensity (green = no threat, red = close threat)
                     if intensity > 0:
@@ -82,6 +94,34 @@ class Renderer:
         # Draw hunters
         for hunter in world.hunters:
             color = config.hunter.color
+
+            # Draw FOV cone (color based on mode)
+            fov_length = 80
+            if hunter.mode == HunterMode.CHASE:
+                fov_color = (100, 50, 50)  # dark red - chasing
+            else:
+                fov_color = (150, 150, 50)  # yellow - searching
+
+            left_angle = hunter.heading - hunter.fov / 2
+            right_angle = hunter.heading + hunter.fov / 2
+            left_x = hunter.x + math.cos(left_angle) * fov_length
+            left_y = hunter.y + math.sin(left_angle) * fov_length
+            right_x = hunter.x + math.cos(right_angle) * fov_length
+            right_y = hunter.y + math.sin(right_angle) * fov_length
+            pygame.draw.line(
+                self.screen,
+                fov_color,
+                (int(hunter.x), int(hunter.y)),
+                (int(left_x), int(left_y)),
+                1,
+            )
+            pygame.draw.line(
+                self.screen,
+                fov_color,
+                (int(hunter.x), int(hunter.y)),
+                (int(right_x), int(right_y)),
+                1,
+            )
 
             # Draw body
             pygame.draw.circle(

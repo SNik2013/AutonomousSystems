@@ -5,7 +5,7 @@ import math
 import random
 from typing import List
 
-from agent import AgentControlled, Evader, Hunter
+from agent import AgentControlled, Block, Evader, Hunter, HunterMode
 from config import CONFIG, SimConfig
 from env import Environment
 
@@ -15,6 +15,7 @@ class World:
     """World state containing all agents."""
     evaders: List[Evader] = field(default_factory=list)
     hunters: List[Hunter] = field(default_factory=list)
+    blocks: List[Block] = field(default_factory=list)
     config: SimConfig = CONFIG
     time: float = 0.0
 
@@ -85,6 +86,15 @@ class Simulation:
             )
             self.world.hunters.append(hunter)
 
+        # Create blocks as obstacles
+        self.world.blocks = [
+            Block(x=200, y=200, width=60, height=60),
+            Block(x=400, y=300, width=80, height=40),
+            Block(x=600, y=150, width=40, height=100),
+            Block(x=300, y=450, width=100, height=50),
+            Block(x=550, y=400, width=50, height=80),
+        ]
+
         return self.world
 
     def step(self) -> World:
@@ -98,16 +108,55 @@ class Simulation:
 
         dt = self.config.dt
 
-        # Update hunters: chase nearest alive evader
+        # Update hunters: chase or search based on mode
         alive_evaders = [e for e in self.world.evaders if e.alive]
 
         for hunter in self.world.hunters:
-            if alive_evaders:
-                # Find nearest evader
-                nearest = min(alive_evaders, key=lambda e: hunter.distance_to(e))
+            # Filter to only evaders within hunter's FOV and not blocked by obstacles
+            visible_evaders = [
+                e for e in alive_evaders
+                if hunter.can_see_target(e) and self._can_see_through_blocks(hunter.x, hunter.y, e.x, e.y)
+            ]
+
+            if visible_evaders:
+                # Found a target - switch to chase mode and reset stuck timer
+                hunter.mode = HunterMode.CHASE
+                hunter.stuck_timer = 0.0
+                # Chase nearest visible evader
+                nearest = min(visible_evaders, key=lambda e: hunter.distance_to(e))
                 hunter.turn_toward(nearest.x, nearest.y, dt)
+            else:
+                # No visible targets
+                if hunter.mode == HunterMode.CHASE:
+                    # In chase mode but lost sight - check if stuck
+                    if hunter.is_stuck():
+                        hunter.mode = HunterMode.SEARCH
+                        hunter.stuck_timer = 0.0
+                    # Otherwise keep moving forward
+                elif hunter.mode == HunterMode.SEARCH:
+                    # In search mode - turn right to find target
+                    hunter.search_turn(dt)
+
+            # Store position before movement
+            prev_x, prev_y = hunter.x, hunter.y
+
             hunter.speed = self.config.hunter.max_speed
             hunter.move(dt, self.world.width, self.world.height)
+
+            # Resolve block collisions
+            self._resolve_block_collisions(hunter)
+
+            # Check if hunter is blocked (moved much less than expected)
+            expected_distance = hunter.speed * dt
+            actual_distance = math.sqrt((hunter.x - prev_x) ** 2 + (hunter.y - prev_y) ** 2)
+
+            if actual_distance < expected_distance * 0.5:
+                # Blocked by wall or obstacle - switch to search immediately
+                hunter.mode = HunterMode.SEARCH
+                hunter.stuck_timer = 0.0
+
+            # Update stuck status after movement
+            hunter.update_stuck_status(dt)
 
         # Resolve hunter-hunter collisions (push apart)
         for i, h1 in enumerate(self.world.hunters):
@@ -143,6 +192,9 @@ class Simulation:
                 evader.speed = self.config.evader.max_speed
                 evader.move(dt, self.world.width, self.world.height)
 
+            # Resolve block collisions
+            self._resolve_block_collisions(evader)
+
             # Check for capture
             for hunter in self.world.hunters:
                 if evader.collides_with(hunter):
@@ -158,3 +210,20 @@ class Simulation:
         if self.world is None:
             return False
         return all(not e.alive for e in self.world.evaders)
+
+    def _resolve_block_collisions(self, agent) -> None:
+        """Push agent out of any blocks it collides with."""
+        if self.world is None:
+            return
+        for block in self.world.blocks:
+            if block.collides_with_circle(agent.x, agent.y, agent.radius):
+                agent.x, agent.y = block.push_circle_out(agent.x, agent.y, agent.radius)
+
+    def _can_see_through_blocks(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """Check if line of sight between two points is clear of blocks."""
+        if self.world is None:
+            return True
+        for block in self.world.blocks:
+            if block.blocks_line_of_sight(x1, y1, x2, y2):
+                return False
+        return True

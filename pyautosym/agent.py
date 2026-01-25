@@ -5,6 +5,107 @@ import math
 
 
 @dataclass
+class Block:
+    """Solid obstacle that blocks movement and line of sight."""
+    x: float  # center x
+    y: float  # center y
+    width: float
+    height: float
+
+    @property
+    def left(self) -> float:
+        return self.x - self.width / 2
+
+    @property
+    def right(self) -> float:
+        return self.x + self.width / 2
+
+    @property
+    def top(self) -> float:
+        return self.y - self.height / 2
+
+    @property
+    def bottom(self) -> float:
+        return self.y + self.height / 2
+
+    def collides_with_circle(self, cx: float, cy: float, radius: float) -> bool:
+        """Check if a circle collides with this block."""
+        # Find closest point on block to circle center
+        closest_x = max(self.left, min(cx, self.right))
+        closest_y = max(self.top, min(cy, self.bottom))
+
+        # Check distance from closest point to circle center
+        dist_x = cx - closest_x
+        dist_y = cy - closest_y
+        distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+
+        return distance < radius
+
+    def push_circle_out(self, cx: float, cy: float, radius: float) -> tuple[float, float]:
+        """Push a circle out of the block, return new (x, y) position."""
+        # Find closest point on block to circle center
+        closest_x = max(self.left, min(cx, self.right))
+        closest_y = max(self.top, min(cy, self.bottom))
+
+        dist_x = cx - closest_x
+        dist_y = cy - closest_y
+        distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+
+        if distance == 0:
+            # Circle center is inside block, push out to nearest edge
+            to_left = cx - self.left
+            to_right = self.right - cx
+            to_top = cy - self.top
+            to_bottom = self.bottom - cy
+
+            min_dist = min(to_left, to_right, to_top, to_bottom)
+            if min_dist == to_left:
+                return self.left - radius, cy
+            elif min_dist == to_right:
+                return self.right + radius, cy
+            elif min_dist == to_top:
+                return cx, self.top - radius
+            else:
+                return cx, self.bottom + radius
+
+        # Push circle out along the vector from closest point to center
+        overlap = radius - distance
+        if overlap > 0:
+            dx = dist_x / distance
+            dy = dist_y / distance
+            return cx + dx * overlap, cy + dy * overlap
+
+        return cx, cy
+
+    def blocks_line_of_sight(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """Check if this block blocks line of sight between two points."""
+        # Line segment intersection with rectangle
+        # Check all 4 edges of the block
+        edges = [
+            (self.left, self.top, self.right, self.top),      # top edge
+            (self.left, self.bottom, self.right, self.bottom),  # bottom edge
+            (self.left, self.top, self.left, self.bottom),    # left edge
+            (self.right, self.top, self.right, self.bottom),  # right edge
+        ]
+
+        for ex1, ey1, ex2, ey2 in edges:
+            if self._segments_intersect(x1, y1, x2, y2, ex1, ey1, ex2, ey2):
+                return True
+
+        return False
+
+    @staticmethod
+    def _segments_intersect(x1: float, y1: float, x2: float, y2: float,
+                            x3: float, y3: float, x4: float, y4: float) -> bool:
+        """Check if two line segments intersect."""
+        def ccw(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> bool:
+            return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax)
+
+        return (ccw(x1, y1, x3, y3, x4, y4) != ccw(x2, y2, x3, y3, x4, y4) and
+                ccw(x1, y1, x2, y2, x3, y3) != ccw(x1, y1, x2, y2, x4, y4))
+
+
+@dataclass
 class Agent:
     """Base agent with position, heading, and movement."""
     x: float
@@ -73,6 +174,23 @@ class Agent:
         """Check if this agent collides with another."""
         return self.distance_to(other) < (self.radius + other.radius)
 
+    def can_see(self, other: "Agent", fov: float) -> bool:
+        """Check if another agent is within field of view.
+
+        Args:
+            other: The agent to check visibility of
+            fov: Field of view in radians (centered on heading)
+
+        Returns:
+            True if other is within the FOV cone
+        """
+        # Angle to other agent
+        angle_to_other = math.atan2(other.y - self.y, other.x - self.x)
+        # Difference from current heading
+        angle_diff = abs(self._normalize_angle(angle_to_other - self.heading))
+        # Check if within half the FOV on either side
+        return angle_diff <= fov / 2
+
     @staticmethod
     def _normalize_angle(angle: float) -> float:
         """Normalize angle to [-pi, pi]."""
@@ -111,7 +229,44 @@ class AgentControlled(Evader):
             self.move_direction(self.input_dx, self.input_dy, dt, world_width, world_height)
 
 
+class HunterMode:
+    """Hunter behavior modes."""
+    CHASE = "chase"
+    SEARCH = "search"
+
+
 @dataclass
 class Hunter(Agent):
     """Hunter agent that chases evaders."""
-    pass
+    fov: float = 2 * math.pi / 3  # 120 degrees in radians
+    mode: str = HunterMode.CHASE
+    stuck_timer: float = 0.0
+    last_x: float = 0.0
+    last_y: float = 0.0
+    stuck_threshold: float = 2.0  # seconds before switching to search mode
+    stuck_distance: float = 5.0  # minimum movement to not be considered stuck
+
+    def can_see_target(self, other: Agent) -> bool:
+        """Check if another agent is within this hunter's field of view."""
+        return self.can_see(other, self.fov)
+
+    def update_stuck_status(self, dt: float) -> None:
+        """Update stuck timer based on movement."""
+        distance_moved = math.sqrt((self.x - self.last_x) ** 2 + (self.y - self.last_y) ** 2)
+
+        if distance_moved < self.stuck_distance * dt:
+            self.stuck_timer += dt
+        else:
+            self.stuck_timer = 0.0
+
+        self.last_x = self.x
+        self.last_y = self.y
+
+    def is_stuck(self) -> bool:
+        """Check if hunter has been stuck long enough to switch modes."""
+        return self.stuck_timer >= self.stuck_threshold
+
+    def search_turn(self, dt: float) -> None:
+        """Turn right while in search mode."""
+        self.heading += self.max_turn_rate * dt
+        self.heading = self._normalize_angle(self.heading)
