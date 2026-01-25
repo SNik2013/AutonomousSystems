@@ -1,28 +1,21 @@
 # AutonomousSystems
 
+Full RL training of Hunter-Evader algorithm. Goal is to add Genetic definition of both hunters and evaders and let the nature sort it out. 
+RL is used to find who can survive long enough.
 
+Installation (Windows):  
+In Anaconda prompt:  
+conda create -n <<environment name>> python=3.13  
+conda activate <<environment name>>  
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130  
+pip install -r requirements.txt  
+pip install stable-baselines3[extra] << should probably be added to requirements.txt
+  
+This is how we start the training process and select algorithm.   
+python .\train.py train --algorithm PPO --timesteps 1000000   
 
-
-
-Drop the video shit man! and youtube influencing BS.
-
-
-
-Video of Human running from Pursuer in closed box - it will be caught.
-
-Video of Human running from Pursuer in closed box with obstacles and sensors
-
-Add evader sensors.
-
-Video of AI Evader running from Pursuer in closed box - it will be caught no matter what
-
-Video of AI Evader running from Pursuer in a closed box with obstacles and sensors, basic stuff.
-
-RL system that trains AI Evader and Pursuer.
-
-Genetic system that generates different speeds, sensors etc. and then finding what works against that.
-
-
-
-Python controls stuff and runs the RL library, Rust is doing the calculations.
-
+Always fun visualization:  
+python train.py eval models\PPO_20260125_015725\final_model.zip --episodes 5    
+ 
+View tensorboard - you want to see the training trend, helps you make some hard decisions:  
+tensorboard --logdir .\logs\PPO_20260125_015725\  
