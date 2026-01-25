@@ -12,35 +12,44 @@ pip install -r requirements.txt
 pip install stable-baselines3[extra] << should probably be added to requirements.txt
   
 
-Start Training  
+#Start Training  
 
-  # Train with PPO (default, 1 million steps)  
+  ## Train with PPO (default, 1 million steps)  
   python train.py train  
 
-  # Train with more steps  
+  ## Train with more steps  
   python train.py train --timesteps 5000000  
 
-  # Train with SAC algorithm  
+  ## Train with SAC algorithm  
   python train.py train --algorithm SAC  
 
-  # Use more parallel environments (faster)  
+  ## Use more parallel environments (faster)  
   python train.py train --n-envs 8 --timesteps 2000000  
 
-  Monitor Training  
+  ## Continue training from best_model  
+  python train.py train --load models/PPO_20260125_120000/best_model.zip --timesteps 1000000  
 
-  # View training progress with TensorBoard  
+  ## Continue from a checkpoint  
+  python train.py train --load models/PPO_20260125_120000/checkpoint_500000_steps.zip --timesteps 2000000  
+
+  ## Continue with more parallel envs  
+  python train.py train --load models/PPO_20260125_120000/best_model.zip --timesteps 5000000 --n-envs 8  
+
+#Monitor Training  
+
+  ## View training progress with TensorBoard  
   tensorboard --logdir logs  
 
   Then open http://localhost:6006 in browser.  
 
-  After Training  
+#After Training  
 
-  # Watch the best model play  
+  ## Watch the best model play  
   python play.py models/PPO_<timestamp>/best_model.zip  
 
-  # Evaluate model (runs 10 episodes, shows stats)  
+  ## Evaluate model (runs 10 episodes, shows stats)  
   python train.py eval models/PPO_<timestamp>/best_model.zip  
 
-  # Evaluate without rendering  
+  ## Evaluate without rendering  
   python train.py eval models/PPO_<timestamp>/best_model.zip --no-render --episodes 50  
   
