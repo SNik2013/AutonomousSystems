@@ -50,9 +50,11 @@ def watch_model(model_path: str):
                 sim.world.blocks,
             )
 
-            # Get action from model
+            # Get action from model [turn, thrust]
             action, _ = model.predict(obs, deterministic=True)
-            sim.player.set_input(float(action[0]), float(action[1]))
+            turn = float(action[0])
+            thrust = (float(action[1]) + 1.0) / 2.0  # map -1..+1 to 0..1
+            sim.player.set_input(turn, thrust)
 
             # Step simulation
             sim.step()
@@ -71,7 +73,7 @@ def watch_model(model_path: str):
 
 
 def play_manual():
-    """Play manually with WASD controls."""
+    """Play manually with rotation controls (A/D: rotate, W: thrust)."""
     from render import run_simulation
     run_simulation()
 
@@ -86,5 +88,5 @@ if __name__ == "__main__":
         watch_model(args.model_path)
     else:
         print("No model specified, starting manual play mode...")
-        print("Controls: WASD=move, R=reset, V=sensors, ESC=quit")
+        print("Controls: A/D=rotate, W=thrust, R=reset, V=sensors, ESC=quit")
         play_manual()

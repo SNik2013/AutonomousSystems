@@ -21,7 +21,8 @@ class HunterEvaderGymEnv(gym.Env):
         Total: 12 continuous values in [0, 1]
 
     Action space:
-        - 2 continuous values [dx, dy] in [-1, 1]
+        - turn: -1 (rotate left) to +1 (rotate right)
+        - thrust: -1 to +1 (mapped to 0-1 forward speed)
 
     Rewards:
         - Survival reward per step
@@ -55,7 +56,9 @@ class HunterEvaderGymEnv(gym.Env):
             dtype=np.float32,
         )
 
-        # Action space: movement direction [dx, dy]
+        # Action space: [turn, thrust]
+        # turn: -1 (left) to +1 (right)
+        # thrust: -1 to +1 (mapped to 0-1 internally)
         self.action_space = spaces.Box(
             low=-1.0,
             high=1.0,
@@ -88,15 +91,16 @@ class HunterEvaderGymEnv(gym.Env):
         """Execute one step in the environment.
 
         Args:
-            action: [dx, dy] movement direction
+            action: [turn, thrust] rotation and forward movement
 
         Returns:
             observation, reward, terminated, truncated, info
         """
-        # Set player input
-        dx, dy = float(action[0]), float(action[1])
+        # Set player input (turn, thrust)
+        turn = float(action[0])  # -1 to +1
+        thrust = (float(action[1]) + 1.0) / 2.0  # map -1..+1 to 0..1
         if self.sim.player:
-            self.sim.player.set_input(dx, dy)
+            self.sim.player.set_input(turn, thrust)
 
         # Store state before step for reward calculation
         prev_min_distance = self._get_min_hunter_distance()
@@ -177,16 +181,21 @@ class HunterEvaderGymEnv(gym.Env):
         if min_distance < rl_cfg.near_miss_distance:
             reward += rl_cfg.near_miss_penalty
 
-        # Wall penalty (discourage getting cornered)
-        wall_obs = self.sim.env.get_wall_observations(
-            self.sim.player,
-            self.sim.world.width,
-            self.sim.world.height,
-        )
-        # Penalty if any wall sensor is high (close to wall)
-        max_wall_proximity = max(wall_obs)
-        if max_wall_proximity > 0.5:
-            reward += rl_cfg.wall_penalty * max_wall_proximity
+        # Wall penalty (discourage getting cornered) - check distance to walls
+        player = self.sim.player
+        world = self.sim.world
+        wall_sensor_range = 100.0  # Same as before
+
+        dist_left = player.x
+        dist_right = world.width - player.x
+        dist_top = player.y
+        dist_bottom = world.height - player.y
+
+        min_wall_dist = min(dist_left, dist_right, dist_top, dist_bottom)
+        if min_wall_dist < wall_sensor_range:
+            wall_proximity = 1.0 - (min_wall_dist / wall_sensor_range)
+            if wall_proximity > 0.5:
+                reward += rl_cfg.wall_penalty * wall_proximity
 
         return reward
 

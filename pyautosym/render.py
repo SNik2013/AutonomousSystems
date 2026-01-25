@@ -49,11 +49,19 @@ class Renderer:
         if show_sensors:
             player = self.sim.player
             if player and player.alive:
-                sensor_lines = self.sim.env.get_sensor_lines(player, world.hunters, world.blocks)
-                for x1, y1, x2, y2, intensity in sensor_lines:
-                    # Color based on intensity (green = no threat, red = close threat)
+                sensor_lines = self.sim.env.get_sensor_lines(
+                    player, world.hunters, world.blocks,
+                    config.world.width, config.world.height
+                )
+                for x1, y1, x2, y2, intensity, obj_type in sensor_lines:
+                    # Color based on object type and intensity
                     if intensity > 0:
-                        color = (int(255 * intensity), int(100 * (1 - intensity)), 0)
+                        if obj_type >= 1.0:  # Hunter
+                            color = (int(255 * intensity), int(50 * (1 - intensity)), 0)  # red
+                        elif obj_type >= 0.5:  # Wall/block
+                            color = (int(100 * intensity), int(100 * intensity), int(200 * intensity))  # blue
+                        else:
+                            color = (40, 60, 40)  # dim green
                     else:
                         color = (40, 60, 40)  # dim green for no detection
                     pygame.draw.line(
@@ -148,7 +156,7 @@ class Renderer:
         alive_count = sum(1 for e in world.evaders if e.alive)
         time_text = self.font.render(f"Time: {world.time:.1f}s", True, (200, 200, 200))
         alive_text = self.font.render(f"Evaders: {alive_count}/{len(world.evaders)}", True, (200, 200, 200))
-        controls_text = self.font.render("WASD: move | R: reset | Space: pause | V: sensors", True, (150, 150, 150))
+        controls_text = self.font.render("A/D: rotate | W: thrust | R: reset | Space: pause | V: sensors", True, (150, 150, 150))
         self.screen.blit(time_text, (10, 10))
         self.screen.blit(alive_text, (10, 30))
         self.screen.blit(controls_text, (10, config.world.height - 25))
@@ -190,22 +198,21 @@ def run_simulation():
                 elif event.key == pygame.K_v:
                     show_sensors = not show_sensors
 
-        # Get player input from WASD keys
+        # Get player input: A/D for rotation, W for thrust
         keys = pygame.key.get_pressed()
-        dx = 0.0
-        dy = 0.0
-        if keys[pygame.K_w]:
-            dy -= 1.0
-        if keys[pygame.K_s]:
-            dy += 1.0
+        turn = 0.0
+        thrust = 0.0
+
         if keys[pygame.K_a]:
-            dx -= 1.0
+            turn -= 1.0  # rotate left
         if keys[pygame.K_d]:
-            dx += 1.0
+            turn += 1.0  # rotate right
+        if keys[pygame.K_w]:
+            thrust = 1.0  # move forward
 
         # Set input on player agent
         if sim.player:
-            sim.player.set_input(dx, dy)
+            sim.player.set_input(turn, thrust)
 
         # Update simulation
         if not paused and not sim.all_evaders_caught():

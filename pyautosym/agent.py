@@ -209,24 +209,35 @@ class Evader(Agent):
 
 @dataclass
 class AgentControlled(Evader):
-    """Player-controlled evader agent."""
-    input_dx: float = 0.0
-    input_dy: float = 0.0
+    """Player-controlled evader agent with rotation-based movement."""
+    input_turn: float = 0.0  # -1 (left) to +1 (right)
+    input_thrust: float = 0.0  # 0 to 1 (forward speed)
 
-    def set_input(self, dx: float, dy: float) -> None:
-        """Set the current movement input."""
-        self.input_dx = dx
-        self.input_dy = dy
+    def set_input(self, turn: float, thrust: float) -> None:
+        """Set the current movement input.
+
+        Args:
+            turn: Rotation input, -1 (left) to +1 (right)
+            thrust: Forward thrust, 0 to 1
+        """
+        self.input_turn = max(-1.0, min(1.0, turn))
+        self.input_thrust = max(0.0, min(1.0, thrust))
 
     def clear_input(self) -> None:
         """Clear the current movement input."""
-        self.input_dx = 0.0
-        self.input_dy = 0.0
+        self.input_turn = 0.0
+        self.input_thrust = 0.0
 
     def update(self, dt: float, world_width: int, world_height: int) -> None:
-        """Update position based on current input."""
-        if self.input_dx != 0 or self.input_dy != 0:
-            self.move_direction(self.input_dx, self.input_dy, dt, world_width, world_height)
+        """Update heading and position based on current input."""
+        # Apply rotation
+        if self.input_turn != 0:
+            self.heading += self.input_turn * self.max_turn_rate * dt
+            self.heading = self._normalize_angle(self.heading)
+
+        # Apply thrust (always move forward based on thrust)
+        self.speed = self.input_thrust * self.max_speed
+        self.move(dt, world_width, world_height)
 
 
 class HunterMode:
