@@ -119,9 +119,10 @@ class Simulation:
             ]
 
             if visible_evaders:
-                # Found a target - switch to chase mode and reset stuck timer
+                # Found a target - switch to chase mode and reset
                 hunter.mode = HunterMode.CHASE
                 hunter.stuck_timer = 0.0
+                hunter.reset_search_rotation()
                 # Chase nearest visible evader
                 nearest = min(visible_evaders, key=lambda e: hunter.distance_to(e))
                 hunter.turn_toward(nearest.x, nearest.y, dt)
@@ -130,12 +131,28 @@ class Simulation:
                 if hunter.mode == HunterMode.CHASE:
                     # In chase mode but lost sight - check if stuck
                     if hunter.is_stuck():
-                        hunter.mode = HunterMode.SEARCH
-                        hunter.stuck_timer = 0.0
+                        hunter.start_search()
                     # Otherwise keep moving forward
+
                 elif hunter.mode == HunterMode.SEARCH:
                     # In search mode - turn right to find target
-                    hunter.search_turn(dt)
+                    turn_amount = hunter.search_turn(dt)
+                    hunter.search_rotation += turn_amount
+
+                    # Check if completed 360 degree rotation
+                    if hunter.has_completed_full_rotation():
+                        hunter.start_patrol()
+
+                elif hunter.mode == HunterMode.PATROL:
+                    # In patrol mode - move toward center
+                    center_x = self.world.width / 2
+                    center_y = self.world.height / 2
+                    hunter.turn_toward(center_x, center_y, dt)
+                    hunter.patrol_timer += dt
+
+                    # Check if patrol duration complete
+                    if hunter.patrol_timer >= hunter.patrol_duration:
+                        hunter.start_search()
 
             # Store position before movement
             prev_x, prev_y = hunter.x, hunter.y
@@ -152,8 +169,7 @@ class Simulation:
 
             if actual_distance < expected_distance * 0.5:
                 # Blocked by wall or obstacle - switch to search immediately
-                hunter.mode = HunterMode.SEARCH
-                hunter.stuck_timer = 0.0
+                hunter.start_search()
 
             # Update stuck status after movement
             hunter.update_stuck_status(dt)

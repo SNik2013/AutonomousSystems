@@ -233,6 +233,7 @@ class HunterMode:
     """Hunter behavior modes."""
     CHASE = "chase"
     SEARCH = "search"
+    PATROL = "patrol"
 
 
 @dataclass
@@ -245,6 +246,9 @@ class Hunter(Agent):
     last_y: float = 0.0
     stuck_threshold: float = 2.0  # seconds before switching to search mode
     stuck_distance: float = 5.0  # minimum movement to not be considered stuck
+    search_rotation: float = 0.0  # total rotation during search mode
+    patrol_timer: float = 0.0  # time spent in patrol mode
+    patrol_duration: float = 2.0  # seconds to patrol before searching again
 
     def can_see_target(self, other: Agent) -> bool:
         """Check if another agent is within this hunter's field of view."""
@@ -266,7 +270,28 @@ class Hunter(Agent):
         """Check if hunter has been stuck long enough to switch modes."""
         return self.stuck_timer >= self.stuck_threshold
 
-    def search_turn(self, dt: float) -> None:
-        """Turn right while in search mode."""
-        self.heading += self.max_turn_rate * dt
+    def search_turn(self, dt: float) -> float:
+        """Turn right while in search mode. Returns amount turned."""
+        turn_amount = self.max_turn_rate * dt
+        self.heading += turn_amount
         self.heading = self._normalize_angle(self.heading)
+        return turn_amount
+
+    def has_completed_full_rotation(self) -> bool:
+        """Check if hunter has completed a 360 degree search."""
+        return self.search_rotation >= 2 * math.pi
+
+    def reset_search_rotation(self) -> None:
+        """Reset search rotation counter."""
+        self.search_rotation = 0.0
+
+    def start_patrol(self) -> None:
+        """Start patrol mode."""
+        self.mode = HunterMode.PATROL
+        self.patrol_timer = 0.0
+        self.search_rotation = 0.0
+
+    def start_search(self) -> None:
+        """Start search mode."""
+        self.mode = HunterMode.SEARCH
+        self.search_rotation = 0.0

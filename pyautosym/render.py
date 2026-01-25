@@ -99,8 +99,10 @@ class Renderer:
             fov_length = 80
             if hunter.mode == HunterMode.CHASE:
                 fov_color = (100, 50, 50)  # dark red - chasing
-            else:
+            elif hunter.mode == HunterMode.SEARCH:
                 fov_color = (150, 150, 50)  # yellow - searching
+            else:  # PATROL
+                fov_color = (50, 100, 150)  # blue - patrolling
 
             left_angle = hunter.heading - hunter.fov / 2
             right_angle = hunter.heading + hunter.fov / 2
