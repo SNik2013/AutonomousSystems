@@ -86,16 +86,52 @@ class Simulation:
             )
             self.world.hunters.append(hunter)
 
-        # Create blocks as obstacles
-        self.world.blocks = [
-            Block(x=200, y=200, width=60, height=60),
-            Block(x=400, y=300, width=80, height=40),
-            Block(x=600, y=150, width=40, height=100),
-            Block(x=300, y=450, width=100, height=50),
-            Block(x=550, y=400, width=50, height=80),
-        ]
+        # Create randomized blocks as obstacles
+        self._create_random_blocks()
 
         return self.world
+
+    def _create_random_blocks(self) -> None:
+        """Create random blocks avoiding spawn areas."""
+        if self.world is None:
+            return
+
+        block_cfg = self.config.block
+        num_blocks = random.randint(block_cfg.min_count, block_cfg.max_count)
+        margin = 100  # Keep blocks away from edges
+
+        self.world.blocks = []
+        attempts = 0
+        max_attempts = 100
+
+        while len(self.world.blocks) < num_blocks and attempts < max_attempts:
+            attempts += 1
+
+            width = random.uniform(block_cfg.min_size, block_cfg.max_size)
+            height = random.uniform(block_cfg.min_size, block_cfg.max_size)
+
+            x = random.uniform(margin + width/2, self.config.world.width - margin - width/2)
+            y = random.uniform(margin + height/2, self.config.world.height - margin - height/2)
+
+            new_block = Block(x=x, y=y, width=width, height=height)
+
+            # Check for overlap with existing blocks
+            overlaps = False
+            for existing in self.world.blocks:
+                if (abs(new_block.x - existing.x) < (new_block.width + existing.width) / 2 + 20 and
+                    abs(new_block.y - existing.y) < (new_block.height + existing.height) / 2 + 20):
+                    overlaps = True
+                    break
+
+            # Check for overlap with player spawn area (center of map)
+            center_x = self.config.world.width / 2
+            center_y = self.config.world.height / 2
+            if (abs(new_block.x - center_x) < new_block.width / 2 + 80 and
+                abs(new_block.y - center_y) < new_block.height / 2 + 80):
+                overlaps = True
+
+            if not overlaps:
+                self.world.blocks.append(new_block)
 
     def step(self) -> World:
         """Advance the simulation by one time step.
