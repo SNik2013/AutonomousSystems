@@ -27,6 +27,7 @@ def train(
     eval_freq: int = 10_000,
     save_freq: int = 50_000,
     load_model: str | None = None,
+    device: str = "auto",
 ):
     """Train the RL agent.
 
@@ -39,6 +40,7 @@ def train(
         eval_freq: Evaluation frequency
         save_freq: Model checkpoint frequency
         load_model: Path to existing model to continue training
+        device: Device to use ("cpu", "cuda", or "auto")
     """
     # Create directories
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -79,9 +81,9 @@ def train(
     if load_model:
         print(f"Loading model from: {load_model}")
         if algorithm.upper() == "PPO":
-            model = PPO.load(load_model, env=vec_env, tensorboard_log=run_log_dir)
+            model = PPO.load(load_model, env=vec_env, tensorboard_log=run_log_dir, device=device)
         elif algorithm.upper() == "SAC":
-            model = SAC.load(load_model, env=vec_env, tensorboard_log=run_log_dir)
+            model = SAC.load(load_model, env=vec_env, tensorboard_log=run_log_dir, device=device)
         else:
             raise ValueError(f"Unknown algorithm: {algorithm}")
         print("Model loaded, continuing training...")
@@ -99,6 +101,7 @@ def train(
             gae_lambda=0.95,
             clip_range=0.2,
             ent_coef=0.01,
+            device=device,
         )
     elif algorithm.upper() == "SAC":
         model = SAC(
@@ -113,6 +116,7 @@ def train(
             tau=0.005,
             gamma=0.99,
             ent_coef="auto",
+            device=device,
         )
     else:
         raise ValueError(f"Unknown algorithm: {algorithm}")
@@ -203,6 +207,7 @@ if __name__ == "__main__":
     train_parser.add_argument("--log-dir", type=str, default="logs")
     train_parser.add_argument("--model-dir", type=str, default="models")
     train_parser.add_argument("--load", type=str, default=None, help="Path to model to continue training")
+    train_parser.add_argument("--device", type=str, default="auto", choices=["cpu", "cuda", "auto"], help="Device to use")
 
     # Evaluate command
     eval_parser = subparsers.add_parser("eval", help="Evaluate a trained model")
@@ -220,6 +225,7 @@ if __name__ == "__main__":
             log_dir=args.log_dir,
             model_dir=args.model_dir,
             load_model=args.load,
+            device=args.device,
         )
     elif args.command == "eval":
         evaluate(
