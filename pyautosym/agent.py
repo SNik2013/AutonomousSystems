@@ -248,7 +248,8 @@ class Hunter(Agent):
     stuck_distance: float = 5.0  # minimum movement to not be considered stuck
     search_rotation: float = 0.0  # total rotation during search mode
     patrol_timer: float = 0.0  # time spent in patrol mode
-    patrol_duration: float = 2.0  # seconds to patrol before searching again
+    patrol_duration: float = 3.0  # seconds to patrol before searching again
+    patrol_heading: float = 0.0  # direction to move during patrol
 
     def can_see_target(self, other: Agent) -> bool:
         """Check if another agent is within this hunter's field of view."""
@@ -285,11 +286,45 @@ class Hunter(Agent):
         """Reset search rotation counter."""
         self.search_rotation = 0.0
 
-    def start_patrol(self) -> None:
-        """Start patrol mode."""
+    def start_patrol(self, world_width: int, world_height: int) -> None:
+        """Start patrol mode, moving away from the closest wall.
+
+        Args:
+            world_width: Width of the world
+            world_height: Height of the world
+        """
+        import random
+
         self.mode = HunterMode.PATROL
         self.patrol_timer = 0.0
         self.search_rotation = 0.0
+
+        # Find distances to each wall
+        dist_left = self.x
+        dist_right = world_width - self.x
+        dist_top = self.y
+        dist_bottom = world_height - self.y
+
+        # Find closest wall
+        min_dist = min(dist_left, dist_right, dist_top, dist_bottom)
+
+        # Determine base direction away from closest wall
+        if min_dist == dist_left:
+            # Closest to left wall, go right (with random spread)
+            base_angle = 0  # right
+        elif min_dist == dist_right:
+            # Closest to right wall, go left
+            base_angle = math.pi  # left
+        elif min_dist == dist_top:
+            # Closest to top wall, go down
+            base_angle = math.pi / 2  # down
+        else:
+            # Closest to bottom wall, go up
+            base_angle = -math.pi / 2  # up
+
+        # Add random spread of +/- 60 degrees
+        spread = random.uniform(-math.pi / 3, math.pi / 3)
+        self.patrol_heading = self._normalize_angle(base_angle + spread)
 
     def start_search(self) -> None:
         """Start search mode."""

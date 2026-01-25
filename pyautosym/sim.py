@@ -141,13 +141,11 @@ class Simulation:
 
                     # Check if completed 360 degree rotation
                     if hunter.has_completed_full_rotation():
-                        hunter.start_patrol()
+                        hunter.start_patrol(self.world.width, self.world.height)
 
                 elif hunter.mode == HunterMode.PATROL:
-                    # In patrol mode - move toward center
-                    center_x = self.world.width / 2
-                    center_y = self.world.height / 2
-                    hunter.turn_toward(center_x, center_y, dt)
+                    # In patrol mode - move in chosen direction away from wall
+                    hunter.heading = hunter.patrol_heading
                     hunter.patrol_timer += dt
 
                     # Check if patrol duration complete
