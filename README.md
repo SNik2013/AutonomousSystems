@@ -12,7 +12,7 @@ pip install -r requirements.txt
 pip install stable-baselines3[extra] << should probably be added to requirements.txt
   
 
-#Start Training  
+# Start Training  
 
   ## Train with PPO (default, 1 million steps)  
   python train.py train  
@@ -35,14 +35,14 @@ pip install stable-baselines3[extra] << should probably be added to requirements
   ## Continue with more parallel envs  
   python train.py train --load models/PPO_20260125_120000/best_model.zip --timesteps 5000000 --n-envs 8  
 
-#Monitor Training  
+# Monitor Training  
 
   ## View training progress with TensorBoard  
   tensorboard --logdir logs  
 
   Then open http://localhost:6006 in browser.  
 
-#After Training  
+# After Training  
 
   ## Watch the best model play  
   python play.py models/PPO_<timestamp>/best_model.zip  
