@@ -16,9 +16,9 @@ class HunterEvaderGymEnv(gym.Env):
     """Gymnasium environment for hunter-evader RL training.
 
     Observation space:
-        - 8 hunter distance sensors (angular sectors)
-        - 4 wall proximity sensors (left, right, top, bottom)
-        Total: 12 continuous values in [0, 1]
+        - 16 sector distances (normalized, 1=close, 0=far)
+        - 16 sector types (0=nothing, 0.5=wall/block, 1=hunter)
+        Total: 32 continuous values in [0, 1]
 
     Action space:
         - turn: -1 (rotate left) to +1 (rotate right)
@@ -48,7 +48,7 @@ class HunterEvaderGymEnv(gym.Env):
         # Track difficulty scaling
         self.last_hunter_spawn_time = 0.0
 
-        # Observation space: hunter sectors (8) + wall sensors (4)
+        # Observation space: 16 sector distances + 16 sector types = 32
         self.observation_space = spaces.Box(
             low=0.0,
             high=1.0,
@@ -173,8 +173,9 @@ class HunterEvaderGymEnv(gym.Env):
         # Distance reward (encourage staying far from hunters)
         min_distance = self._get_min_hunter_distance()
         if min_distance < float('inf'):
-            # Reward for being far, scaled by sensor range
-            normalized_distance = min(min_distance / self.sim.env.sensor_range, 1.0)
+            # Reward for being far, scaled by world diagonal
+            max_distance = math.sqrt(self.config.world.width ** 2 + self.config.world.height ** 2)
+            normalized_distance = min(min_distance / max_distance, 1.0)
             reward += normalized_distance * rl_cfg.distance_reward_scale
 
         # Near-miss penalty

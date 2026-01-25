@@ -15,9 +15,8 @@ OBJECT_HUNTER = 1.0
 class Environment:
     """Handles observations and rewards for agents."""
 
-    def __init__(self, num_sectors: int = 16, sensor_range: float = 300.0):
+    def __init__(self, num_sectors: int = 16):
         self.num_sectors = num_sectors
-        self.sensor_range = sensor_range
 
         # Observation space size: distance + type for each sector
         # [dist_0, dist_1, ..., dist_15, type_0, type_1, ..., type_15]
@@ -199,13 +198,16 @@ class Environment:
 
         Returns:
             Tuple of (distances, types) arrays, each of shape (num_sectors,)
-            - distances: 1.0 = touching, 0.0 = at sensor range or beyond
+            - distances: 1.0 = touching, 0.0 = at max world distance
             - types: 0.0 = nothing, 0.5 = wall/block, 1.0 = hunter
         """
         distances = np.zeros(self.num_sectors, dtype=np.float32)
         types = np.zeros(self.num_sectors, dtype=np.float32)
 
         sector_angle = 2 * math.pi / self.num_sectors
+
+        # Max possible distance (world diagonal) for normalization
+        max_distance = math.sqrt(world_width ** 2 + world_height ** 2)
 
         for i in range(self.num_sectors):
             # Ray angle (world coordinates, starting from agent heading)
@@ -214,11 +216,11 @@ class Environment:
             closest_dist = float('inf')
             closest_type = OBJECT_NONE
 
-            # Check wall intersection
+            # Check wall intersection (always hits a wall)
             wall_dist = self._ray_wall_intersection(
                 agent.x, agent.y, angle, world_width, world_height
             )
-            if wall_dist < closest_dist and wall_dist <= self.sensor_range:
+            if wall_dist < closest_dist:
                 closest_dist = wall_dist
                 closest_type = OBJECT_WALL
 
@@ -228,7 +230,7 @@ class Environment:
                     block_dist = self._ray_block_intersection(
                         agent.x, agent.y, angle, block
                     )
-                    if block_dist < closest_dist and block_dist <= self.sensor_range:
+                    if block_dist < closest_dist:
                         closest_dist = block_dist
                         closest_type = OBJECT_WALL  # Blocks count as walls
 
@@ -238,18 +240,13 @@ class Environment:
                     agent.x, agent.y, angle,
                     hunter.x, hunter.y, hunter.radius
                 )
-                if hunter_dist < closest_dist and hunter_dist <= self.sensor_range:
+                if hunter_dist < closest_dist:
                     closest_dist = hunter_dist
                     closest_type = OBJECT_HUNTER
 
-            # Store results
-            if closest_dist <= self.sensor_range:
-                # Normalize distance (1 = touching, 0 = at range limit)
-                distances[i] = 1.0 - (closest_dist / self.sensor_range)
-                types[i] = closest_type
-            else:
-                distances[i] = 0.0
-                types[i] = OBJECT_NONE
+            # Store results - normalize distance (1 = touching, 0 = at max distance)
+            distances[i] = 1.0 - (closest_dist / max_distance)
+            types[i] = closest_type
 
         return distances, types
 
@@ -304,17 +301,17 @@ class Environment:
             agent, hunters, world_width, world_height, blocks
         )
 
+        # Max possible distance for converting normalized back to actual
+        max_distance = math.sqrt(world_width ** 2 + world_height ** 2)
+
         for i in range(self.num_sectors):
             angle = agent.heading + i * sector_angle
 
             start_x = agent.x
             start_y = agent.y
 
-            # Line length based on detection distance
-            if distances[i] > 0:
-                line_length = (1.0 - distances[i]) * self.sensor_range
-            else:
-                line_length = self.sensor_range
+            # Line length based on detection distance (convert normalized back to actual)
+            line_length = (1.0 - distances[i]) * max_distance
 
             end_x = agent.x + math.cos(angle) * line_length
             end_y = agent.y + math.sin(angle) * line_length
