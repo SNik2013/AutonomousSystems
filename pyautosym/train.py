@@ -26,6 +26,7 @@ def train(
     model_dir: str = "models",
     eval_freq: int = 10_000,
     save_freq: int = 50_000,
+    load_model: str | None = None,
 ):
     """Train the RL agent.
 
@@ -37,6 +38,7 @@ def train(
         model_dir: Directory to save models
         eval_freq: Evaluation frequency
         save_freq: Model checkpoint frequency
+        load_model: Path to existing model to continue training
     """
     # Create directories
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -73,8 +75,17 @@ def train(
         name_prefix="checkpoint",
     )
 
-    # Create model
-    if algorithm.upper() == "PPO":
+    # Load existing model or create new one
+    if load_model:
+        print(f"Loading model from: {load_model}")
+        if algorithm.upper() == "PPO":
+            model = PPO.load(load_model, env=vec_env, tensorboard_log=run_log_dir)
+        elif algorithm.upper() == "SAC":
+            model = SAC.load(load_model, env=vec_env, tensorboard_log=run_log_dir)
+        else:
+            raise ValueError(f"Unknown algorithm: {algorithm}")
+        print("Model loaded, continuing training...")
+    elif algorithm.upper() == "PPO":
         model = PPO(
             "MlpPolicy",
             vec_env,
@@ -191,6 +202,7 @@ if __name__ == "__main__":
     train_parser.add_argument("--n-envs", type=int, default=4)
     train_parser.add_argument("--log-dir", type=str, default="logs")
     train_parser.add_argument("--model-dir", type=str, default="models")
+    train_parser.add_argument("--load", type=str, default=None, help="Path to model to continue training")
 
     # Evaluate command
     eval_parser = subparsers.add_parser("eval", help="Evaluate a trained model")
@@ -207,6 +219,7 @@ if __name__ == "__main__":
             n_envs=args.n_envs,
             log_dir=args.log_dir,
             model_dir=args.model_dir,
+            load_model=args.load,
         )
     elif args.command == "eval":
         evaluate(
