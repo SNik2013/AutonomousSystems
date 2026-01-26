@@ -40,13 +40,20 @@ class RLConfig:
     hunter_spawn_interval: float = 30.0  # spawn new hunter every N seconds
     max_hunters: int = 6  # maximum number of hunters
 
-    # Reward shaping
-    survival_reward: float = 0.1  # reward per step for staying alive
-    distance_reward_scale: float = 0.01  # reward for distance from hunters
-    near_miss_penalty: float = -0.5  # penalty when hunter gets very close
-    near_miss_distance: float = 50.0  # distance threshold for near miss
-    death_penalty: float = -10.0  # penalty for getting caught
-    wall_penalty: float = -0.1  # penalty for being near walls
+    # Reward shaping - encourage survival and fooling hunters
+    survival_reward: float = 0.1  # base reward per step for staying alive
+    death_penalty: float = -50.0  # large penalty for getting caught
+
+    # Near-miss rewards (making fools of hunters)
+    danger_zone: float = 60.0  # distance where hunter is dangerous
+    close_call_zone: float = 35.0  # distance for close calls
+    near_miss_reward: float = 0.3  # reward for surviving in danger zone
+    close_call_reward: float = 1.0  # big reward for surviving very close
+    escape_reward: float = 2.0  # reward for escaping from danger zone
+    boost_escape_reward: float = 3.0  # extra reward for boost escape
+
+    # Time-based scaling (reward increases over time for surviving longer)
+    time_survival_bonus: float = 0.01  # additional reward per second survived
 
 
 @dataclass(frozen=True)

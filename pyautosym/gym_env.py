@@ -18,7 +18,8 @@ class HunterEvaderGymEnv(gym.Env):
     Observation space:
         - 16 sector distances (normalized, 1=close, 0=far)
         - 16 sector types (0=nothing, 0.5=wall/block, 1=hunter)
-        Total: 32 continuous values in [0, 1]
+        - 2 boost status (available, active)
+        Total: 34 continuous values in [0, 1]
 
     Action space:
         - turn: -1 (rotate left) to +1 (rotate right)
@@ -26,11 +27,12 @@ class HunterEvaderGymEnv(gym.Env):
         - boost: -1 to +1 (>0 activates boost if available)
 
     Rewards:
-        - Survival reward per step
-        - Distance reward (farther from hunters = better)
-        - Near-miss penalty (when hunter gets too close)
-        - Wall penalty (being near walls)
-        - Death penalty (getting caught)
+        - Survival reward per step (scales with time)
+        - Near-miss reward for surviving in danger zone
+        - Close call reward for surviving very close to hunters
+        - Escape reward for getting out of danger zone
+        - Boost escape bonus for escaping with boost
+        - Death penalty for getting caught
     """
 
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 60}
@@ -48,6 +50,11 @@ class HunterEvaderGymEnv(gym.Env):
 
         # Track difficulty scaling
         self.last_hunter_spawn_time = 0.0
+
+        # Track state for reward calculation
+        self.prev_min_distance = float('inf')
+        self.was_in_danger = False
+        self.was_boosting = False
 
         # Observation space: 16 sector distances + 16 sector types = 32
         self.observation_space = spaces.Box(
@@ -82,6 +89,11 @@ class HunterEvaderGymEnv(gym.Env):
         self.sim.reset()
         self.last_hunter_spawn_time = 0.0
 
+        # Reset reward tracking state
+        self.prev_min_distance = float('inf')
+        self.was_in_danger = False
+        self.was_boosting = False
+
         observation = self._get_observation()
         info = self._get_info()
 
@@ -93,7 +105,7 @@ class HunterEvaderGymEnv(gym.Env):
         """Execute one step in the environment.
 
         Args:
-            action: [turn, thrust] rotation and forward movement
+            action: [turn, thrust, boost] rotation, movement, and boost
 
         Returns:
             observation, reward, terminated, truncated, info
@@ -106,7 +118,10 @@ class HunterEvaderGymEnv(gym.Env):
             self.sim.player.set_input(turn, thrust, boost)
 
         # Store state before step for reward calculation
-        prev_min_distance = self._get_min_hunter_distance()
+        self.prev_min_distance = self._get_min_hunter_distance()
+        rl_cfg = self.config.rl
+        self.was_in_danger = self.prev_min_distance < rl_cfg.danger_zone
+        self.was_boosting = self.sim.player.boost_active if self.sim.player else False
 
         # Step simulation
         self.sim.step()
@@ -115,7 +130,7 @@ class HunterEvaderGymEnv(gym.Env):
         self._maybe_spawn_hunter()
 
         # Calculate reward
-        reward = self._calculate_reward(prev_min_distance)
+        reward = self._calculate_reward()
 
         # Get observation
         observation = self._get_observation()
@@ -158,48 +173,51 @@ class HunterEvaderGymEnv(gym.Env):
             for h in self.sim.world.hunters
         )
 
-    def _calculate_reward(self, prev_min_distance: float) -> float:
-        """Calculate reward for current step."""
+    def _calculate_reward(self) -> float:
+        """Calculate reward for current step.
+
+        Reward philosophy: Encourage survival and "making fools" of hunters.
+        - Base survival reward that increases over time
+        - Bonus for surviving in dangerous situations (near-misses)
+        - Big bonus for escaping from danger
+        - Extra bonus for using boost to escape
+        - Large penalty for death
+        """
         if self.sim.world is None or self.sim.player is None:
             return 0.0
 
         rl_cfg = self.config.rl
         reward = 0.0
+        current_time = self.sim.world.time
 
-        # Check if dead
+        # Check if dead - big penalty
         if not self.sim.player.alive:
             return rl_cfg.death_penalty
 
-        # Survival reward
+        # Base survival reward (scales with time survived)
         reward += rl_cfg.survival_reward
+        reward += current_time * rl_cfg.time_survival_bonus
 
-        # Distance reward (encourage staying far from hunters)
+        # Get current distance to nearest hunter
         min_distance = self._get_min_hunter_distance()
-        if min_distance < float('inf'):
-            # Reward for being far, scaled by world diagonal
-            max_distance = math.sqrt(self.config.world.width ** 2 + self.config.world.height ** 2)
-            normalized_distance = min(min_distance / max_distance, 1.0)
-            reward += normalized_distance * rl_cfg.distance_reward_scale
+        in_danger = min_distance < rl_cfg.danger_zone
+        in_close_call = min_distance < rl_cfg.close_call_zone
 
-        # Near-miss penalty
-        if min_distance < rl_cfg.near_miss_distance:
-            reward += rl_cfg.near_miss_penalty
+        # Near-miss reward: surviving while hunter is close
+        if in_danger:
+            reward += rl_cfg.near_miss_reward
 
-        # Wall penalty (discourage getting cornered) - check distance to walls
-        player = self.sim.player
-        world = self.sim.world
-        wall_sensor_range = 100.0  # Same as before
+        # Close call reward: surviving while hunter is VERY close
+        if in_close_call:
+            reward += rl_cfg.close_call_reward
 
-        dist_left = player.x
-        dist_right = world.width - player.x
-        dist_top = player.y
-        dist_bottom = world.height - player.y
+        # Escape reward: was in danger, now safe
+        if self.was_in_danger and not in_danger:
+            reward += rl_cfg.escape_reward
 
-        min_wall_dist = min(dist_left, dist_right, dist_top, dist_bottom)
-        if min_wall_dist < wall_sensor_range:
-            wall_proximity = 1.0 - (min_wall_dist / wall_sensor_range)
-            if wall_proximity > 0.5:
-                reward += rl_cfg.wall_penalty * wall_proximity
+            # Boost escape bonus: escaped using boost
+            if self.was_boosting:
+                reward += rl_cfg.boost_escape_reward
 
         return reward
 
