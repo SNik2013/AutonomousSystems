@@ -18,9 +18,9 @@ class Environment:
     def __init__(self, num_sectors: int = 16):
         self.num_sectors = num_sectors
 
-        # Observation space size: distance + type for each sector
-        # [dist_0, dist_1, ..., dist_15, type_0, type_1, ..., type_15]
-        self.observation_size = num_sectors * 2
+        # Observation space size: distance + type for each sector + boost status
+        # [dist_0, ..., dist_15, type_0, ..., type_15, boost_available, boost_active]
+        self.observation_size = num_sectors * 2 + 2
 
     def reset(self) -> None:
         """Reset environment state."""
@@ -267,14 +267,20 @@ class Environment:
             blocks: Optional list of blocks
 
         Returns:
-            Array of shape (observation_size,) with distances and types
-            Format: [dist_0, ..., dist_15, type_0, ..., type_15]
+            Array of shape (observation_size,) with distances, types, and boost status
+            Format: [dist_0, ..., dist_15, type_0, ..., type_15, boost_available, boost_active]
         """
         distances, types = self.get_sector_observations(
             agent, hunters, world_width, world_height, blocks
         )
 
-        return np.concatenate([distances, types])
+        # Get boost status if agent has boost capability
+        boost_obs = np.zeros(2, dtype=np.float32)
+        if hasattr(agent, 'can_boost'):
+            boost_obs[0] = 1.0 if agent.can_boost() else 0.0
+            boost_obs[1] = 1.0 if getattr(agent, 'boost_active', False) else 0.0
+
+        return np.concatenate([distances, types, boost_obs])
 
     def get_sensor_lines(
         self,

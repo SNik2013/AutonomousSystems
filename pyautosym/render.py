@@ -156,10 +156,22 @@ class Renderer:
         alive_count = sum(1 for e in world.evaders if e.alive)
         time_text = self.font.render(f"Time: {world.time:.1f}s", True, (200, 200, 200))
         alive_text = self.font.render(f"Evaders: {alive_count}/{len(world.evaders)}", True, (200, 200, 200))
-        controls_text = self.font.render("A/D: rotate | W: thrust | R: reset | Space: pause | V: sensors", True, (150, 150, 150))
+        controls_text = self.font.render("A/D: rotate | W: thrust | Space: boost | R: reset | P: pause | V: sensors", True, (150, 150, 150))
         self.screen.blit(time_text, (10, 10))
         self.screen.blit(alive_text, (10, 30))
         self.screen.blit(controls_text, (10, config.world.height - 25))
+
+        # Draw boost status
+        player = self.sim.player
+        if player and player.alive and hasattr(player, 'can_boost'):
+            if player.boost_active:
+                boost_text = self.font.render("BOOST!", True, (255, 255, 0))
+            elif player.can_boost():
+                boost_text = self.font.render("Boost: READY", True, (0, 255, 0))
+            else:
+                cooldown_pct = player.boost_cooldown / player.boost_cooldown_duration
+                boost_text = self.font.render(f"Boost: {cooldown_pct:.0%}", True, (150, 150, 150))
+            self.screen.blit(boost_text, (10, 50))
 
         pygame.display.flip()
 
@@ -191,17 +203,18 @@ def run_simulation():
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.key == pygame.K_SPACE:
+                elif event.key == pygame.K_p:
                     paused = not paused
                 elif event.key == pygame.K_r:
                     sim.reset()
                 elif event.key == pygame.K_v:
                     show_sensors = not show_sensors
 
-        # Get player input: A/D for rotation, W for thrust
+        # Get player input: A/D for rotation, W for thrust, Space for boost
         keys = pygame.key.get_pressed()
         turn = 0.0
         thrust = 0.0
+        boost = False
 
         if keys[pygame.K_a]:
             turn -= 1.0  # rotate left
@@ -209,10 +222,12 @@ def run_simulation():
             turn += 1.0  # rotate right
         if keys[pygame.K_w]:
             thrust = 1.0  # move forward
+        if keys[pygame.K_SPACE]:
+            boost = True  # activate boost
 
         # Set input on player agent
         if sim.player:
-            sim.player.set_input(turn, thrust)
+            sim.player.set_input(turn, thrust, boost)
 
         # Update simulation
         if not paused and not sim.all_evaders_caught():

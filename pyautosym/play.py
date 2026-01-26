@@ -50,11 +50,12 @@ def watch_model(model_path: str):
                 sim.world.blocks,
             )
 
-            # Get action from model [turn, thrust]
+            # Get action from model [turn, thrust, boost]
             action, _ = model.predict(obs, deterministic=True)
             turn = float(action[0])
             thrust = (float(action[1]) + 1.0) / 2.0  # map -1..+1 to 0..1
-            sim.player.set_input(turn, thrust)
+            boost = float(action[2]) > 0  # positive value activates boost
+            sim.player.set_input(turn, thrust, boost)
 
             # Step simulation
             sim.step()
@@ -88,5 +89,5 @@ if __name__ == "__main__":
         watch_model(args.model_path)
     else:
         print("No model specified, starting manual play mode...")
-        print("Controls: A/D=rotate, W=thrust, R=reset, V=sensors, ESC=quit")
+        print("Controls: A/D=rotate, W=thrust, Space=boost, R=reset, V=sensors, P=pause, ESC=quit")
         play_manual()

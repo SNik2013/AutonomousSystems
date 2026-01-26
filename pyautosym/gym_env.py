@@ -23,6 +23,7 @@ class HunterEvaderGymEnv(gym.Env):
     Action space:
         - turn: -1 (rotate left) to +1 (rotate right)
         - thrust: -1 to +1 (mapped to 0-1 forward speed)
+        - boost: -1 to +1 (>0 activates boost if available)
 
     Rewards:
         - Survival reward per step
@@ -56,13 +57,14 @@ class HunterEvaderGymEnv(gym.Env):
             dtype=np.float32,
         )
 
-        # Action space: [turn, thrust]
+        # Action space: [turn, thrust, boost]
         # turn: -1 (left) to +1 (right)
         # thrust: -1 to +1 (mapped to 0-1 internally)
+        # boost: >0 activates boost if available
         self.action_space = spaces.Box(
             low=-1.0,
             high=1.0,
-            shape=(2,),
+            shape=(3,),
             dtype=np.float32,
         )
 
@@ -96,11 +98,12 @@ class HunterEvaderGymEnv(gym.Env):
         Returns:
             observation, reward, terminated, truncated, info
         """
-        # Set player input (turn, thrust)
+        # Set player input (turn, thrust, boost)
         turn = float(action[0])  # -1 to +1
         thrust = (float(action[1]) + 1.0) / 2.0  # map -1..+1 to 0..1
+        boost = float(action[2]) > 0  # positive value activates boost
         if self.sim.player:
-            self.sim.player.set_input(turn, thrust)
+            self.sim.player.set_input(turn, thrust, boost)
 
         # Store state before step for reward calculation
         prev_min_distance = self._get_min_hunter_distance()

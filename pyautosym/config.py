@@ -12,7 +12,7 @@ class WorldConfig:
 @dataclass(frozen=True)
 class EvaderConfig:
     radius: float = 10.0
-    max_speed: float = 220.0  # 10% faster than hunter (200 * 1.1)
+    max_speed: float = 200.0  # same speed as hunter
     max_turn_rate: float = 4.8  # 20% faster rotation than hunter (4.0 * 1.2)
     color: tuple[int, int, int] = (0, 200, 0)  # green
 

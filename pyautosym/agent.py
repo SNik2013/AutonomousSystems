@@ -213,15 +213,38 @@ class AgentControlled(Evader):
     input_turn: float = 0.0  # -1 (left) to +1 (right)
     input_thrust: float = 0.0  # 0 to 1 (forward speed)
 
-    def set_input(self, turn: float, thrust: float) -> None:
+    # Boost state
+    boost_active: bool = False
+    boost_timer: float = 0.0  # time remaining in boost
+    boost_cooldown: float = 0.0  # time until boost available
+    boost_duration: float = 1.0  # boost lasts 1 second
+    boost_cooldown_duration: float = 4.0  # cooldown after boost ends
+    boost_speed_multiplier: float = 1.5  # 50% faster
+
+    def set_input(self, turn: float, thrust: float, boost: bool = False) -> None:
         """Set the current movement input.
 
         Args:
             turn: Rotation input, -1 (left) to +1 (right)
             thrust: Forward thrust, 0 to 1
+            boost: Whether to activate boost (if available)
         """
         self.input_turn = max(-1.0, min(1.0, turn))
         self.input_thrust = max(0.0, min(1.0, thrust))
+
+        # Activate boost if requested and available
+        if boost and self.can_boost():
+            self.activate_boost()
+
+    def can_boost(self) -> bool:
+        """Check if boost is available."""
+        return not self.boost_active and self.boost_cooldown <= 0.0
+
+    def activate_boost(self) -> None:
+        """Activate the boost ability."""
+        if self.can_boost():
+            self.boost_active = True
+            self.boost_timer = self.boost_duration
 
     def clear_input(self) -> None:
         """Clear the current movement input."""
@@ -230,13 +253,26 @@ class AgentControlled(Evader):
 
     def update(self, dt: float, world_width: int, world_height: int) -> None:
         """Update heading and position based on current input."""
+        # Update boost timers
+        if self.boost_active:
+            self.boost_timer -= dt
+            if self.boost_timer <= 0:
+                self.boost_active = False
+                self.boost_timer = 0.0
+                self.boost_cooldown = self.boost_cooldown_duration
+        elif self.boost_cooldown > 0:
+            self.boost_cooldown -= dt
+            if self.boost_cooldown < 0:
+                self.boost_cooldown = 0.0
+
         # Apply rotation
         if self.input_turn != 0:
             self.heading += self.input_turn * self.max_turn_rate * dt
             self.heading = self._normalize_angle(self.heading)
 
-        # Apply thrust (always move forward based on thrust)
-        self.speed = self.input_thrust * self.max_speed
+        # Apply thrust with boost multiplier if active
+        speed_multiplier = self.boost_speed_multiplier if self.boost_active else 1.0
+        self.speed = self.input_thrust * self.max_speed * speed_multiplier
         self.move(dt, world_width, world_height)
 
 
