@@ -9,13 +9,14 @@ from stable_baselines3.common.callbacks import EvalCallback, CheckpointCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv
 
-from gym_env import HunterEvaderGymEnv
+from gym_env_evader import EvaderGymEnv
+from gym_env_hunter import HunterGymEnv
 from config import CONFIG
 
 
 def make_env():
     """Create a new environment instance."""
-    return HunterEvaderGymEnv(config=CONFIG)
+    return EvaderGymEnv(config=CONFIG)
 
 
 def train(
