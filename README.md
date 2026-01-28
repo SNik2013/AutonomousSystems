@@ -35,6 +35,28 @@ pip install stable-baselines3[extra] << should probably be added to requirements
   ## Continue with more parallel envs  
   python train.py train --load models/PPO_20260125_120000/best_model.zip --timesteps 5000000 --n-envs 8  
 
+# Self-Play  
+
+  # Step 1: Train the Evader first  
+  python train.py train-evader --timesteps 2000000 --device cpu  
+
+  # Step 2: Train Hunter against best Evader  
+  python train.py train-hunter models/evader_PPO_xxx/best_model.zip --timesteps 1000000  
+
+  # Evaluate Evader  
+  python train.py eval-evader models/evader_PPO_xxx/best_model.zip  
+
+  # Evaluate Hunter vs Evader  
+  python train.py eval-hunter models/hunter_PPO_xxx/best_model.zip models/evader_PPO_xxx/best_model.zip  
+
+  Training Loop (Co-Evolution)  
+
+  1. Train Evader v1 (against bot hunters)  
+  2. Train Hunter v1 (against Evader v1)  
+  3. Train Evader v2 (against Hunter v1) -- future enhancement  
+  4. Repeat...  
+
+
 # Monitor Training  
 
   ## View training progress with TensorBoard  
