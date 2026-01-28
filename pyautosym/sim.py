@@ -133,8 +133,11 @@ class Simulation:
             if not overlaps:
                 self.world.blocks.append(new_block)
 
-    def step(self) -> World:
+    def step(self, skip_hunter_ai_for: list[int] | None = None) -> World:
         """Advance the simulation by one time step.
+
+        Args:
+            skip_hunter_ai_for: List of hunter indices to skip AI for (RL-controlled)
 
         Returns:
             Updated world state
@@ -143,11 +146,19 @@ class Simulation:
             raise RuntimeError("Simulation not initialized. Call reset() first.")
 
         dt = self.config.dt
+        skip_indices = skip_hunter_ai_for or []
 
         # Update hunters: chase or search based on mode
         alive_evaders = [e for e in self.world.evaders if e.alive]
 
-        for hunter in self.world.hunters:
+        for idx, hunter in enumerate(self.world.hunters):
+            # Skip AI for RL-controlled hunters
+            if idx in skip_indices:
+                # Still need to move based on current heading/speed set by RL agent
+                prev_x, prev_y = hunter.x, hunter.y
+                hunter.move(dt, self.world.width, self.world.height)
+                self._resolve_block_collisions(hunter)
+                continue
             # Filter to only evaders within hunter's FOV and not blocked by obstacles
             visible_evaders = [
                 e for e in alive_evaders

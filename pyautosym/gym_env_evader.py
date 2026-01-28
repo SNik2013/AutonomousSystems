@@ -12,8 +12,8 @@ from config import CONFIG, SimConfig
 from sim import Simulation
 
 
-class HunterEvaderGymEnv(gym.Env):
-    """Gymnasium environment for hunter-evader RL training.
+class EvaderGymEnv(gym.Env):
+    """Gymnasium environment for training the Evader agent.
 
     Observation space:
         - 16 sector distances (normalized, 1=close, 0=far)
